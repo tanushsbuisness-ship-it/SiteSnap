@@ -3,6 +3,7 @@ import Combine
 import SwiftData
 import CoreLocation
 import PhotosUI
+import FirebaseAuth
 
 @MainActor
 final class ProjectViewModel: ObservableObject {
@@ -38,7 +39,17 @@ final class ProjectViewModel: ObservableObject {
         loadProjects(context: context)
     }
 
-    func deleteProject(_ project: Project, context: ModelContext) {
+    func deleteProject(_ project: Project, context: ModelContext) async {
+        let projectId = project.id.uuidString
+
+        if let uid = Auth.auth().currentUser?.uid {
+            // Delete from Firebase (or queue if offline)
+            await FirebaseUserSyncService.shared.deleteProject(projectId: projectId, userId: uid)
+        } else {
+            // Not signed in — queue so it's removed once the user logs in
+            FirebaseUserSyncService.shared.queuePendingDelete(projectId: projectId)
+        }
+
         context.delete(project)
         try? context.save()
         loadProjects(context: context)
@@ -60,7 +71,9 @@ final class ProjectViewModel: ObservableObject {
             }
         }
 
-        let photos = await photoService.fetchNewPhotosSinceLastSync()
+        // Always fetch all photos so historical photos are never missed.
+        // sortPhotos deduplicates via localIdentifier so re-scanning is safe.
+        let photos = await photoService.fetchAllPhotos()
         let projects = self.projects
         let limit = SubscriptionService.shared.photoLimitPerProject
         sortedCount = sortingEngine.sortPhotos(photos, into: projects, context: context, photoLimit: limit)
@@ -79,6 +92,47 @@ final class ProjectViewModel: ObservableObject {
 
     func photosByDate(for project: Project) -> [(date: String, photos: [PhotoEntry])] {
         sortingEngine.groupByDate(project.photoEntries)
+    }
+
+    func photosBySubfolder(for project: Project) -> [(subfolder: String, photos: [PhotoEntry])] {
+        var grouped: [String: [PhotoEntry]] = [:]
+        for entry in project.photoEntries {
+            let folder = entry.subfolderName ?? "General"
+            grouped[folder, default: []].append(entry)
+        }
+        return grouped
+            .sorted { a, b in
+                if a.key == "General" { return false }
+                if b.key == "General" { return true }
+                return a.key < b.key
+            }
+            .map { (subfolder: $0.key, photos: $0.value.sorted { $0.timestamp < $1.timestamp }) }
+    }
+
+    func hasSubfolders(in project: Project) -> Bool {
+        project.photoEntries.contains { $0.subfolderName != nil }
+    }
+
+    /// Classify un-grouped photos using on-device Vision + optional Claude AI fallback.
+    /// - Returns: Number of photos that received a subfolder assignment.
+    func autoGroupPhotos(
+        for project: Project,
+        useAI: Bool,
+        onProgress: @escaping (Int, Int) -> Void,
+        context: ModelContext
+    ) async -> Int {
+        let count = await AutoGroupingService.shared.autoGroup(
+            project: project,
+            useAI: useAI,
+            onProgress: onProgress
+        )
+        try? context.save()
+        return count
+    }
+
+    func clearSubfolders(for project: Project, context: ModelContext) {
+        for entry in project.photoEntries { entry.subfolderName = nil }
+        try? context.save()
     }
 
     func unassignedPhotos(context: ModelContext) -> [PhotoEntry] {

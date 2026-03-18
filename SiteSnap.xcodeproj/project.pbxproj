@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0C186D632F6B29B5001FBFB6 /* Secrets.xcconfig in Resources */ = {isa = PBXBuildFile; fileRef = 0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */; };
 		0C8BA0122F69A7B300F12796 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 0C8BA0112F69A7B300F12796 /* GoogleSignIn */; };
 		0C8BA0142F69A7B300F12796 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 0C8BA0132F69A7B300F12796 /* GoogleSignInSwift */; };
 		0C8BA02A2F69B6DE00F12796 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 0C8BA0292F69B6DE00F12796 /* ZIPFoundation */; };
@@ -17,10 +18,13 @@
 		0C8BA03F2F69BA1800F12796 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 0C8BA03E2F69BA1800F12796 /* FirebaseFunctions */; };
 		0C8BA0412F69BA1800F12796 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 0C8BA0402F69BA1800F12796 /* FirebaseStorage */; };
 		0C8BA0432F69BA1800F12796 /* FirebaseStorageCombine-Community in Frameworks */ = {isa = PBXBuildFile; productRef = 0C8BA0422F69BA1800F12796 /* FirebaseStorageCombine-Community */; };
+		0CC771772F6B655B006BDE99 /* .gitignore in Resources */ = {isa = PBXBuildFile; fileRef = 0CC771762F6B6556006BDE99 /* .gitignore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 		0C8B9EBC2F68CABD00F12796 /* SiteSnap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SiteSnap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0CC771762F6B6556006BDE99 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -55,6 +59,8 @@
 		0C8B9EB32F68CABD00F12796 = {
 			isa = PBXGroup;
 			children = (
+				0CC771762F6B6556006BDE99 /* .gitignore */,
+				0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */,
 				0C8B9EBE2F68CABD00F12796 /* SiteSnap */,
 				0C8B9EBD2F68CABD00F12796 /* Products */,
 			);
@@ -147,6 +153,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0CC771772F6B655B006BDE99 /* .gitignore in Resources */,
+				0C186D632F6B29B5001FBFB6 /* Secrets.xcconfig in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -165,6 +173,7 @@
 /* Begin XCBuildConfiguration section */
 		0C8B9EC72F68CABE00F12796 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -229,6 +238,7 @@
 		};
 		0C8B9EC82F68CABE00F12796 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -286,6 +296,7 @@
 		};
 		0C8B9ECA2F68CABE00F12796 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -315,6 +326,7 @@
 		};
 		0C8B9ECB2F68CABE00F12796 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0C186D622F6B29B5001FBFB6 /* Secrets.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;

@@ -35,6 +35,8 @@ struct PaywallView: View {
                         FeatureRow(icon: "tag.fill", text: "Tag photos: Before, After, Issue, Completed")
                         FeatureRow(icon: "doc.richtext", text: "Export PDF reports — share instantly")
                         FeatureRow(icon: "photo.stack", text: "Works with your full photo library")
+                        Divider()
+                        FeatureRow(icon: "folder.badge.gearshape", text: "AI Auto-Group by trade (Electrical, Plumbing…)", badge: "UNLIMITED")
                     }
                     .padding()
                     .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
@@ -127,6 +129,7 @@ struct PaywallView: View {
 private struct FeatureRow: View {
     let icon: String
     let text: String
+    var badge: String? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -135,6 +138,15 @@ private struct FeatureRow: View {
                 .frame(width: 22)
             Text(text)
                 .font(.subheadline)
+            if let badge {
+                Spacer()
+                Text(badge)
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.blue)
+                    .foregroundStyle(.white)
+                    .clipShape(Capsule())
+            }
         }
     }
 }
@@ -161,10 +173,10 @@ private struct PlanCard: View {
     var subtitle: String {
         if isUnlimited {
             return isYearly
-                ? "Unlimited photos · Only \(String(format: "%.2f", (product.price as Decimal as NSDecimalNumber).doubleValue / 12))/mo"
-                : "Unlimited photos per project"
+                ? "Unlimited photos · AI sorting · Only \(String(format: "%.2f", (product.price as Decimal as NSDecimalNumber).doubleValue / 12))/mo"
+                : "Unlimited photos · AI sorting included"
         } else {
-            return "Up to 20 photos per project"
+            return "Up to 20 photos per project · No AI sorting"
         }
     }
 

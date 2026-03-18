@@ -16,9 +16,12 @@ struct UnassignedPhotosView: View {
                 LazyVGrid(columns: columns, spacing: 4) {
                     ForEach(photos) { photo in
                         NavigationLink(destination: PhotoDetailView(entry: photo)) {
-                            PhotoThumbnailView(entry: photo)
-                                .aspectRatio(1, contentMode: .fill)
-                                .clipped()
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay(
+                                    PhotoThumbnailView(entry: photo)
+                                        .clipped()
+                                )
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)

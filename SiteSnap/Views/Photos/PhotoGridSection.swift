@@ -34,9 +34,12 @@ struct PhotoGridSection: View {
 
     @ViewBuilder
     private func thumbnailCell(photo: PhotoEntry, isSelected: Bool) -> some View {
-        PhotoThumbnailView(entry: photo)
-            .aspectRatio(1, contentMode: .fill)
-            .clipped()
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay(
+                PhotoThumbnailView(entry: photo)
+                    .clipped()
+            )
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(alignment: .bottomLeading) {
                 if let tag = photo.tag {

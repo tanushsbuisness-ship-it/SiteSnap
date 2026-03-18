@@ -1,6 +1,11 @@
 import SwiftUI
 import SwiftData
 
+private enum GroupingMode: String, CaseIterable {
+    case date = "Date"
+    case subfolder = "Folder"
+}
+
 struct ProjectDetailView: View {
     let project: Project
     @EnvironmentObject private var projectVM: ProjectViewModel
@@ -18,6 +23,12 @@ struct ProjectDetailView: View {
     @State private var showShareLinkAlert = false
     @State private var selectionMode = false
     @State private var selectedIDs = Set<UUID>()
+    @State private var groupingMode: GroupingMode = .date
+    @State private var isAutoGrouping = false
+    @State private var autoGroupProgress: (done: Int, total: Int) = (0, 0)
+    @State private var showAutoGroupConfirm = false
+    @State private var showAutoGroupPaywall = false
+    @State private var autoGroupUseAI = true
     @StateObject private var subService = SubscriptionService.shared
     @Query(sort: \Project.name) private var allProjects: [Project]
 
@@ -25,8 +36,16 @@ struct ProjectDetailView: View {
         projectVM.photosByDate(for: project)
     }
 
+    private var groupedByFolder: [(subfolder: String, photos: [PhotoEntry])] {
+        projectVM.photosBySubfolder(for: project)
+    }
+
     private var allEntries: [PhotoEntry] {
         grouped.flatMap { $0.photos }
+    }
+
+    private var unclassifiedCount: Int {
+        project.photoEntries.filter { $0.subfolderName == nil }.count
     }
 
     var body: some View {
@@ -40,6 +59,16 @@ struct ProjectDetailView: View {
         .navigationTitle(project.name)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if isGeneratingShareLink {
+                    HStack(spacing: 6) {
+                        ProgressView().scaleEffect(0.75)
+                        Text("Generating…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if selectionMode {
                     Button("Done") {
@@ -58,6 +87,29 @@ struct ProjectDetailView: View {
                             Label("Select Photos", systemImage: "checkmark.circle")
                         }
                         .disabled(project.photoEntries.isEmpty)
+
+                        Button {
+                            if subService.isUnlimitedPlan {
+                                showAutoGroupConfirm = true
+                            } else {
+                                showAutoGroupPaywall = true
+                            }
+                        } label: {
+                            Label(
+                                subService.isUnlimitedPlan ? "Auto-Group Photos" : "Auto-Group Photos ✦",
+                                systemImage: "folder.badge.gearshape"
+                            )
+                        }
+                        .disabled(project.photoEntries.isEmpty || isAutoGrouping)
+
+                        if projectVM.hasSubfolders(in: project) {
+                            Button(role: .destructive) {
+                                projectVM.clearSubfolders(for: project, context: context)
+                                groupingMode = .date
+                            } label: {
+                                Label("Clear Folders", systemImage: "folder.badge.minus")
+                            }
+                        }
 
                         Divider()
                         
@@ -135,6 +187,9 @@ struct ProjectDetailView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView()
         }
+        .sheet(isPresented: $showAutoGroupPaywall) {
+            PaywallView()
+        }
         .sheet(item: $pdfData) { data in
             ShareSheet(items: [data])
         }
@@ -163,6 +218,32 @@ struct ProjectDetailView: View {
                 ShareSheet(items: [url])
             }
         }
+        .confirmationDialog(
+            "Auto-Group \(unclassifiedCount) Photo\(unclassifiedCount == 1 ? "" : "s")?",
+            isPresented: $showAutoGroupConfirm,
+            titleVisibility: .visible
+        ) {
+            if APIConfig.hasClaudeKey {
+                Button("Group with AI (up to \(AutoGroupingService.maxAICallsPerRun) photos)") {
+                    autoGroupUseAI = true
+                    runAutoGroup()
+                }
+            }
+            Button("Group with On-Device Only") {
+                autoGroupUseAI = false
+                runAutoGroup()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(APIConfig.hasClaudeKey
+                ? "On-device Vision runs first. AI is used only for ambiguous photos, up to \(AutoGroupingService.maxAICallsPerRun) photos per run."
+                : "Uses on-device Vision to detect construction categories. Add an Anthropic API key in APIConfig.swift for better accuracy.")
+        }
+        .overlay {
+            if isAutoGrouping {
+                AutoGroupProgressOverlay(done: autoGroupProgress.done, total: autoGroupProgress.total)
+            }
+        }
     }
 
     private var emptyState: some View {
@@ -183,7 +264,7 @@ struct ProjectDetailView: View {
     private var timelineList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                // Status + count row
+                // Status + count row + grouping picker
                 HStack {
                     StatusBadge(status: project.status)
                     Spacer()
@@ -191,6 +272,14 @@ struct ProjectDetailView: View {
                         Text(selectedIDs.isEmpty ? "Tap to select" : "\(selectedIDs.count) selected")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    } else if projectVM.hasSubfolders(in: project) {
+                        Picker("", selection: $groupingMode) {
+                            ForEach(GroupingMode.allCases, id: \.self) { mode in
+                                Text(mode.rawValue).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     } else {
                         Text("\(project.photoEntries.count) photos")
                             .font(.caption)
@@ -211,23 +300,41 @@ struct ProjectDetailView: View {
                     .padding(.bottom, 8)
                 }
 
-                ForEach(grouped, id: \.date) { group in
-                    Section {
-                        PhotoGridSection(
-                            photos: group.photos,
-                            selectionMode: selectionMode,
-                            selectedIDs: $selectedIDs
-                        )
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 16)
-                    } header: {
-                        Text(ReportService.friendlyDate(group.date))
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.regularMaterial)
+                if groupingMode == .subfolder && projectVM.hasSubfolders(in: project) {
+                    // Subfolder view
+                    ForEach(groupedByFolder, id: \.subfolder) { group in
+                        Section {
+                            PhotoGridSection(
+                                photos: group.photos,
+                                selectionMode: selectionMode,
+                                selectedIDs: $selectedIDs
+                            )
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 16)
+                        } header: {
+                            SubfolderHeader(name: group.subfolder, count: group.photos.count)
+                        }
+                    }
+                } else {
+                    // Date view (default)
+                    ForEach(grouped, id: \.date) { group in
+                        Section {
+                            PhotoGridSection(
+                                photos: group.photos,
+                                selectionMode: selectionMode,
+                                selectedIDs: $selectedIDs
+                            )
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 16)
+                        } header: {
+                            Text(ReportService.friendlyDate(group.date))
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.regularMaterial)
+                        }
                     }
                 }
             }
@@ -271,6 +378,93 @@ struct ProjectDetailView: View {
             try? context.save()
         }
     }
+
+    private func runAutoGroup() {
+        isAutoGrouping = true
+        autoGroupProgress = (0, 0)
+        Task {
+            let count = await projectVM.autoGroupPhotos(
+                for: project,
+                useAI: autoGroupUseAI,
+                onProgress: { done, total in
+                    Task { @MainActor in autoGroupProgress = (done, total) }
+                },
+                context: context
+            )
+            isAutoGrouping = false
+            if count > 0 { groupingMode = .subfolder }
+        }
+    }
+}
+
+// MARK: - Subfolder Header
+
+private struct SubfolderHeader: View {
+    let name: String
+    let count: Int
+
+    private var icon: String {
+        switch name {
+        case "Electrical": return "bolt.fill"
+        case "Plumbing":   return "drop.fill"
+        case "HVAC":       return "wind"
+        case "Framing":    return "square.grid.3x3.fill"
+        case "Roofing":    return "house.fill"
+        case "Siding":     return "rectangle.split.3x1.fill"
+        case "Drywall":    return "rectangle.fill"
+        case "Flooring":   return "square.fill.on.square.fill"
+        case "Foundation": return "building.columns.fill"
+        case "Exterior":   return "sun.max.fill"
+        case "Interior":   return "door.left.hand.open"
+        default:           return "folder.fill"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+            Text(name)
+                .font(.subheadline.bold())
+            Text("(\(count))")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+            Spacer()
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial)
+    }
+}
+
+// MARK: - Auto-Group Progress Overlay
+
+private struct AutoGroupProgressOverlay: View {
+    let done: Int
+    let total: Int
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4).ignoresSafeArea()
+            VStack(spacing: 16) {
+                ProgressView()
+                    .scaleEffect(1.4)
+                    .tint(.white)
+                Text(total > 0 ? "Grouping \(done) / \(total)" : "Analysing…")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.white)
+                if total > 0 {
+                    ProgressView(value: Double(done), total: Double(total))
+                        .tint(.white)
+                        .frame(width: 180)
+                }
+            }
+            .padding(28)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
 }
 
 // MARK: - Bulk Action Bar
@@ -285,6 +479,7 @@ private struct BulkActionBar: View {
 
     @State private var showTagPicker = false
     @State private var showMovePicker = false
+    @State private var showFolderPicker = false
     @State private var showDeleteConfirm = false
 
     private var selectedPhotos: [PhotoEntry] {
@@ -295,7 +490,9 @@ private struct BulkActionBar: View {
         HStack(spacing: 0) {
             actionButton(icon: "tag", label: "Tag") { showTagPicker = true }
             Divider().frame(height: 36)
-            actionButton(icon: "folder", label: "Move") { showMovePicker = true }
+            actionButton(icon: "folder.badge.plus", label: "Folder") { showFolderPicker = true }
+            Divider().frame(height: 36)
+            actionButton(icon: "arrow.right.square", label: "Move") { showMovePicker = true }
             Divider().frame(height: 36)
             actionButton(icon: "trash", label: "Delete", tint: .red) { showDeleteConfirm = true }
         }
@@ -304,6 +501,9 @@ private struct BulkActionBar: View {
         .overlay(alignment: .top) { Divider() }
         .sheet(isPresented: $showTagPicker) {
             BulkTagSheet(photos: selectedPhotos, customTags: customTags) { finish() }
+        }
+        .sheet(isPresented: $showFolderPicker) {
+            BulkFolderSheet(photos: selectedPhotos) { finish() }
         }
         .sheet(isPresented: $showMovePicker) {
             BulkMoveSheet(photos: selectedPhotos, projects: projects) { finish() }
@@ -424,6 +624,48 @@ private struct BulkMoveSheet: View {
                 .foregroundStyle(.primary)
             }
             .navigationTitle("Move \(photos.count) Photo\(photos.count == 1 ? "" : "s")")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { dismiss() } }
+            }
+        }
+    }
+}
+
+// MARK: - Bulk Folder Sheet
+
+private struct BulkFolderSheet: View {
+    let photos: [PhotoEntry]
+    let onDone: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button(role: .destructive) {
+                        photos.forEach { $0.subfolderName = nil }
+                        try? context.save()
+                        dismiss(); onDone()
+                    } label: {
+                        Label("Remove from Folder", systemImage: "folder.badge.minus")
+                    }
+                }
+                Section("Construction Categories") {
+                    ForEach(AutoGroupingService.categories, id: \.self) { category in
+                        Button {
+                            photos.forEach { $0.subfolderName = category }
+                            try? context.save()
+                            dismiss(); onDone()
+                        } label: {
+                            Text(category)
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+            }
+            .navigationTitle("Set Folder (\(photos.count) photo\(photos.count == 1 ? "" : "s"))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { dismiss() } }

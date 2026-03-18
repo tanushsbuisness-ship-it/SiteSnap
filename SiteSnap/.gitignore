@@ -8,6 +8,7 @@ build/
 *.xcworkspace/xcuserdata/
 *.moved-aside
 *.xcscmblueprint
+*.xcconfig
 
 # Swift Package Manager
 .swiftpm/

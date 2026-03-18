@@ -38,6 +38,7 @@ final class PhotoEntry {
     var annotationData: Data?
     var cloudPhotoURL: String?
     var cloudAnnotationURL: String?
+    var subfolderName: String?
     var customTagRef: CustomTag?
     var isManuallyAssigned: Bool
     var dateGroup: String  // "yyyy-MM-dd" for grouping

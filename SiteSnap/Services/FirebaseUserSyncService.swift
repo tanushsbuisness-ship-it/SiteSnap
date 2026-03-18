@@ -18,11 +18,84 @@ final class FirebaseUserSyncService {
 
     private init() {}
 
+    // MARK: - Pending Deletes (offline tombstone queue)
+
+    private let pendingDeletesKey = "pendingProjectDeletes"
+
+    private var pendingDeleteProjectIds: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: pendingDeletesKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: pendingDeletesKey) }
+    }
+
+    func queuePendingDelete(projectId: String) {
+        var pending = pendingDeleteProjectIds
+        pending.insert(projectId)
+        pendingDeleteProjectIds = pending
+    }
+
+    /// Delete a project from Firebase. If offline, queues the ID for deletion on next sync.
+    func deleteProject(projectId: String, userId: String) async {
+        do {
+            // Remove all photo entry documents belonging to this project
+            let entryDocs = try await db
+                .collection("users").document(userId)
+                .collection("photoEntries")
+                .whereField("projectId", isEqualTo: projectId)
+                .getDocuments()
+            for doc in entryDocs.documents {
+                try? await doc.reference.delete()
+            }
+
+            // Remove the project document
+            try await db
+                .collection("users").document(userId)
+                .collection("projects").document(projectId)
+                .delete()
+
+            // Confirm removal from pending queue
+            var pending = pendingDeleteProjectIds
+            pending.remove(projectId)
+            pendingDeleteProjectIds = pending
+        } catch {
+            // Offline — queue for processing when connectivity returns
+            queuePendingDelete(projectId: projectId)
+        }
+    }
+
+    /// Flush any queued deletions. Called at the start of syncOnLogin so they
+    /// are applied before the download phase can re-add the projects.
+    func processPendingDeletes(userId: String) async {
+        let ids = pendingDeleteProjectIds
+        guard !ids.isEmpty else { return }
+        for projectId in ids {
+            do {
+                let entryDocs = try await db
+                    .collection("users").document(userId)
+                    .collection("photoEntries")
+                    .whereField("projectId", isEqualTo: projectId)
+                    .getDocuments()
+                for doc in entryDocs.documents {
+                    try? await doc.reference.delete()
+                }
+                try await db
+                    .collection("users").document(userId)
+                    .collection("projects").document(projectId)
+                    .delete()
+                var pending = pendingDeleteProjectIds
+                pending.remove(projectId)
+                pendingDeleteProjectIds = pending
+            } catch {
+                // Still offline — leave in queue
+            }
+        }
+    }
+
     // MARK: - On-Login Full Sync
 
-    /// Called once after login. Uploads all local data that hasn't been synced,
-    /// then downloads any cloud-only data (created on another device).
+    /// Called once after login. Flushes pending deletes first, then uploads local
+    /// data, then downloads cloud-only data (created on another device).
     func syncOnLogin(userId: String, context: ModelContext) async {
+        await processPendingDeletes(userId: userId)
         await uploadLocalData(userId: userId, context: context)
         await downloadCloudData(userId: userId, context: context)
         try? context.save()
@@ -95,6 +168,7 @@ final class FirebaseUserSyncService {
         if let notes = entry.notes { data["notes"] = notes }
         if let url = entry.cloudPhotoURL { data["cloudPhotoURL"] = url }
         if let url = entry.cloudAnnotationURL { data["cloudAnnotationURL"] = url }
+        if let folder = entry.subfolderName { data["subfolderName"] = folder }
 
         try? await db
             .collection("users").document(userId)
@@ -128,10 +202,14 @@ final class FirebaseUserSyncService {
             .collection("projects").getDocuments()
         else { return }
 
+        let pendingDeletes = pendingDeleteProjectIds
+
         for doc in projectDocs.documents {
             let d = doc.data()
             guard
-                let idStr = d["id"] as? String, !localProjectIds.contains(idStr),
+                let idStr = d["id"] as? String,
+                !localProjectIds.contains(idStr),
+                !pendingDeletes.contains(idStr),
                 let id = UUID(uuidString: idStr),
                 let name = d["name"] as? String,
                 let lat = d["latitude"] as? Double,
@@ -178,6 +256,7 @@ final class FirebaseUserSyncService {
             entry.isManuallyAssigned = d["isManuallyAssigned"] as? Bool ?? false
             entry.tagRaw = d["tag"] as? String
             if let dg = d["dateGroup"] as? String { entry.dateGroup = dg }
+            entry.subfolderName = d["subfolderName"] as? String
 
             if let projectIdStr = d["projectId"] as? String,
                let project = allProjects.first(where: { $0.id.uuidString == projectIdStr }) {

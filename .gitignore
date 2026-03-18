@@ -1,0 +1,103 @@
+
+# Xcode
+DerivedData/
+build/
+*.xcuserdatad/
+*.xccheckout
+*.xcodeproj/project.xcworkspace/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.moved-aside
+*.xcscmblueprint
+*.xcconfig
+
+# Swift Package Manager
+.swiftpm/
+Packages/
+Package.resolved
+.build/
+
+# CocoaPods
+Pods/
+
+# Carthage
+Carthage/Build/
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
+
+# Archives
+*.xcarchive
+
+# Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# User-specific
+*.swp
+*.swo
+*.DS_Store
+*.orig
+*.rej
+
+# StoreKit local testing files
+*.storekit
+
+# Secrets and environment files
+.env
+.env.*
+*.secrets
+secrets/**
+Secrets/**
+**/Secrets.plist
+**/Secrets.xcconfig
+**/Config.xcconfig
+**/FirebaseService-Info.plist
+**/GoogleService-Info.plist
+**/GoogleService-Info*.plist
+**/Keys.plist
+**/APIKeys.plist
+**/Config.plist
+
+# Firebase/Google related (if you keep templates, commit only templates)
+**/GoogleService-Info.plist.template
+
+# JSON/YAML config that might contain keys
+*.private.json
+*.private.yaml
+*.private.yml
+*.credentials.json
+
+# Certificates and profiles
+*.cer
+*.mobileprovision
+*.p12
+*.pem
+
+# Logs
+*.log
+
+# Temporary
+*.tmp
+.tmp/
+
+# SwiftData/SQLite runtime stores (if generated at runtime)
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Crash reports
+*.crash
+
+# Editor
+.vscode/
+.idea/
+
+# Swiftlint cache
+.swiftlint.cache
+
+# Mint
+mint/

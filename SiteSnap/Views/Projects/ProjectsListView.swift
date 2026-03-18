@@ -12,6 +12,7 @@ struct ProjectsListView: View {
     @State private var showPaywall = false
     @State private var showSettings = false
     @State private var showCameraLocationTip = false
+    @AppStorage("hasShownCameraLocationTip") private var hasShownCameraLocationTip = false
     @StateObject private var subService = SubscriptionService.shared
 
     var body: some View {
@@ -66,7 +67,10 @@ struct ProjectsListView: View {
                 if !subService.isPremiumActive {
                     showPaywall = true
                 } else {
-                    showCameraLocationTip = true
+                    if !hasShownCameraLocationTip {
+                        showCameraLocationTip = true
+                        hasShownCameraLocationTip = true
+                    }
                     if PhotoLibraryService.shared.authorizationStatus == .authorized ||
                        PhotoLibraryService.shared.authorizationStatus == .limited {
                         await projectVM.syncPhotos(context: context)
@@ -120,7 +124,10 @@ struct ProjectsListView: View {
                 }
             }
             .onDelete { indexSet in
-                for i in indexSet { projectVM.deleteProject(projects[i], context: context) }
+                for i in indexSet {
+                    let project = projects[i]
+                    Task { await projectVM.deleteProject(project, context: context) }
+                }
             }
 
             // Unassigned photos row
